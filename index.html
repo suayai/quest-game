@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Quest City VR</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;color:#fff;font-family:system-ui,sans-serif}#info{position:fixed;z-index:2;top:10px;left:10px;max-width:270px;padding:10px 12px;border-radius:12px;background:#101820d9;font-size:13px;line-height:1.35}#info b{font-size:16px}#start{display:block;margin-top:8px;padding:9px 12px;border:0;border-radius:8px;background:#1677df;color:white;font-weight:700}
+</style>
+</head>
+<body>
+<div id="info"><b>QUEST CITY VR</b><br>Explore a small 3D city. In VR: left stick moves, right stick turns. Use the Meta Quest Browser's Enter VR button. <button id="start">Hide instructions</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87b8df);
+scene.fog = new THREE.Fog(0x87b8df, 45, 170);
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 300);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+renderer.setSize(innerWidth, innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+document.body.appendChild(VRButton.createButton(renderer));
+scene.add(new THREE.HemisphereLight(0xddeeff, 0x455044, 2));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-25,45,20); sun.castShadow=true; scene.add(sun);
+const material=(color,roughness=.85)=>new THREE.MeshStandardMaterial({color,roughness});
+function addBox(w,h,d,color,x,y,z){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material(color));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);return m;}
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(240,240),material(0x526b4c));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+// Roads in a simple city grid
+for(let n=-4;n<=4;n++){
+ addBox(8,.06,230,0x282d33,n*25,.04,0);
+ addBox(230,.06,8,0x282d33,0,.045,n*25);
+ for(let k=-9;k<=9;k++){
+  addBox(.16,.025,3.2,0xf1d77a,n*25,.085,k*12.5);
+  addBox(3.2,.025,.16,0xf1d77a,k*12.5,.085,n*25);
+ }
+}
+// Buildings with simple window grids
+const buildingColors=[0x788694,0x9a8878,0x5c7182,0xb3a28d,0x65736c,0x858f9a];
+for(let gx=-4;gx<=4;gx++) for(let gz=-4;gz<=4;gz++){
+ const x=gx*25+(Math.random()-.5)*5, z=gz*25+(Math.random()-.5)*5;
+ if(Math.abs(x)<13&&Math.abs(z)<13) continue;
+ const w=9+Math.random()*5,d=9+Math.random()*5,h=10+Math.random()*28;
+ addBox(w,h,d,buildingColors[Math.floor(Math.random()*buildingColors.length)],x,h/2,z);
+ const windowMat=new THREE.MeshStandardMaterial({color:0xffdf9b,emissive:0x30200a});
+ for(let yy=2.5;yy<h-1;yy+=3.2) for(let xx=-w/2+1;xx<w/2-.5;xx+=2.2){
+  const win=new THREE.Mesh(new THREE.BoxGeometry(.9,1.1,.07),windowMat);win.position.set(x+xx,yy,z+d/2+.05);scene.add(win);
+ }
+}
+// Parked red sports car as a landmark
+const car=new THREE.Group();car.position.set(4,0,1);scene.add(car);
+const carBody=new THREE.Mesh(new THREE.BoxGeometry(2.2,.65,4.2),material(0xc52b35,.32));carBody.position.y=.72;carBody.castShadow=true;car.add(carBody);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.55,.72,1.9),material(0x263d50,.25));cabin.position.set(0,1.35,-.25);car.add(cabin);
+for(const x of [-1.12,1.12])for(const z of [-1.35,1.35]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.39,.39,.24,20),material(0x111318));wheel.rotation.z=Math.PI/2;wheel.position.set(x,.4,z);car.add(wheel);}
+const player=new THREE.Group();player.position.set(0,0,9);scene.add(player);camera.position.set(0,1.65,0);player.add(camera);
+// Controller markers and thumbstick locomotion
+for(let i=0;i<2;i++){const controller=renderer.xr.getController(i);player.add(controller);const marker=new THREE.Mesh(new THREE.SphereGeometry(.065,12,10),material(i===0?0x38c982:0x399bff));controller.add(marker);}
+let previous=performance.now();
+renderer.setAnimationLoop(()=>{
+ const now=performance.now(),dt=Math.min((now-previous)/1000,.05);previous=now;
+ const session=renderer.xr.getSession();
+ if(session){for(const source of session.inputSources){if(!source.gamepad)continue;const axes=source.gamepad.axes; if(axes.length<4)continue;
+  if(source.handedness==='left'){
+   const sx=axes[2]||0,sy=axes[3]||0;
+   const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();
+   const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();
+   player.position.addScaledVector(forward,-sy*dt*3.8);player.position.addScaledVector(right,sx*dt*3.8);
+  } else if(source.handedness==='right') {player.rotation.y-=(axes[2]||0)*dt*1.7;}
+ }}
+ renderer.render(scene,camera);
+});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+document.getElementById('start').addEventListener('click',()=>document.getElementById('info').style.display='none');
+</script>
+</body>
+</html>
